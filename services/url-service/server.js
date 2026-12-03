@@ -103,6 +103,33 @@ app.get("/api/urls/:shortCode", async (req, res) => {
     }
 });
 
+
+app.get("/health/db", async (req, res) => {
+    try {
+        // Test the PostgreSQL connection
+        await pool.query("SELECT 1");
+
+        return res.status(200).json({
+            service: "url-service",
+            database: "connected",
+            status: "healthy"
+        });
+
+    } catch (error) {
+        console.error(
+            "Database health check failed:",
+            error.message
+        );
+
+        return res.status(503).json({
+            service: "url-service",
+            database: "disconnected",
+            status: "unhealthy"
+        });
+    }
+});
+
+
 // Start server
 app.listen(PORT, () => {
     console.log(`URL Service running at http://localhost:${PORT}`);
