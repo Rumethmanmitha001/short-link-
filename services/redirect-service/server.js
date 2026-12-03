@@ -67,8 +67,8 @@ app.get("/:shortCode", async (req, res) => {
 
     }
 
-        // Redirect even if analytics fails
-        return res.redirect(302, data.longUrl);
+    // Redirect even if analytics fails
+    return res.redirect(302, data.longUrl);
 
     } catch (error) {
 

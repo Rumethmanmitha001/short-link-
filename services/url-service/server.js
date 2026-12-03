@@ -2,35 +2,30 @@
 const express = require("express");
 const cors = require("cors");
 const crypto = require("crypto");
+const pool = require("./db");
 
 const app = express();
-const PORT = Number(process.env.PORT) || 3000;
-const SHORT_URL_BASE = process.env.SHORT_URL_BASE || "http://localhost:3001";
+const PORT = 3000;
 
 app.use(cors());
 app.use(express.json());
-
-// Temporary in-memory URL storage
-const urls = new Map();
 
 // Home route
 app.get("/", (req, res) => {
     res.send("URL Shortener API is running!");
 });
 
-// URL shortening API
-app.post("/api/shorten", (req, res) => {
+// Create short URL
+app.post("/api/shorten", async (req, res) => {
 
     const { longUrl } = req.body;
 
-    // Validate input
     if (!longUrl) {
         return res.status(400).json({
             error: "Please provide a URL"
         });
     }
 
-    // Validate URL format and protocol
     let parsedUrl;
 
     try {
@@ -47,54 +42,68 @@ app.post("/api/shorten", (req, res) => {
         });
     }
 
-    // Generate short code
-    let shortCode;
-    do {
-        shortCode = crypto.randomBytes(4).toString("hex");
-    } while (urls.has(shortCode));
+    const shortCode = crypto
+        .randomBytes(4)
+        .toString("hex");
 
-    // Store URL temporarily
-    urls.set(shortCode, longUrl);
+    try {
 
-    // Send response
-    res.status(201).json({
-        longUrl: longUrl,
-        shortCode: shortCode,
-        shortUrl: `${SHORT_URL_BASE.replace(/\/$/, "")}/${shortCode}`
-    });
+        await pool.query(
+            `INSERT INTO urls (short_code, original_url)
+             VALUES ($1, $2)`,
+            [shortCode, longUrl]
+        );
+
+        res.status(201).json({
+            longUrl: longUrl,
+            shortCode: shortCode,
+            shortUrl: `http://localhost:3001/${shortCode}`
+        });
+
+    } catch (error) {
+
+        console.error(error);
+
+        res.status(500).json({
+            error: "Unable to save URL"
+        });
+    }
 });
 
 // Get original URL using short code
-app.get("/api/urls/:shortCode", (req, res) => {
+app.get("/api/urls/:shortCode", async (req, res) => {
+
     const { shortCode } = req.params;
-    const originalUrl = urls.get(shortCode);
 
-    if (!originalUrl) {
-        return res.status(404).json({
-            error: "Short URL not found"
+    try {
+
+        const result = await pool.query(
+            "SELECT original_url FROM urls WHERE short_code = $1",
+            [shortCode]
+        );
+
+        if (result.rows.length === 0) {
+            return res.status(404).json({
+                error: "Short URL not found"
+            });
+        }
+
+        res.json({
+            shortCode: shortCode,
+            longUrl: result.rows[0].original_url
+        });
+
+    } catch (error) {
+
+        console.error(error);
+
+        res.status(500).json({
+            error: "Database lookup failed"
         });
     }
-
-    return res.json({
-        shortCode: shortCode,
-        longUrl: originalUrl
-    });
-});
-
-// Redirect short URLs to their original destinations
-app.get("/:shortCode", (req, res) => {
-    const longUrl = urls.get(req.params.shortCode);
-
-    if (!longUrl) {
-        return res.status(404).json({
-            error: "Short URL not found"
-        });
-    }
-
-    return res.redirect(longUrl);
 });
 
 // Start server
 app.listen(PORT, () => {
-    console.log(`Server running at http://localhost:${PORT}`);
+    console.log(`URL Service running at http://localhost:${PORT}`);
 });
