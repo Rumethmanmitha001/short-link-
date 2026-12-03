@@ -3,6 +3,12 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const pool = require("../db");
 
+const { after } = require("node:test");
+
+after(async () => {
+    await pool.end();
+});
+
 test("PostgreSQL connection works", async () => {
     const result = await pool.query("SELECT 1 AS value");
 
