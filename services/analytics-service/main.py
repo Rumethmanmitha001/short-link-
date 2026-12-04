@@ -1,10 +1,9 @@
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
+from db import get_connection
+from psycopg2 import Error, errors
 
 app = FastAPI()
-
-# Temporary click storage
-clicks = {}
 
 
 # Home route
@@ -19,25 +18,85 @@ def home():
 @app.post("/api/analytics/click/{short_code}")
 def record_click(short_code: str):
 
-    if short_code not in clicks:
-        clicks[short_code] = 0
+    conn = None
 
-    clicks[short_code] += 1
+    try:
+        conn = get_connection()
+        cursor = conn.cursor()
 
-    return {
-        "shortCode": short_code,
-        "totalClicks": clicks[short_code],
-        "message": "Click recorded successfully"
-    }
+        cursor.execute("""
+            INSERT INTO analytics (
+                short_code, total_clicks
+            )
+            VALUES (%s, 1)
+
+            ON CONFLICT (short_code)
+            DO UPDATE SET
+                total_clicks = analytics.total_clicks + 1,
+                last_clicked_at = CURRENT_TIMESTAMP
+
+            RETURNING total_clicks;
+        """, (short_code,))
+
+        total = cursor.fetchone()[0]
+
+        conn.commit()
+        cursor.close()
+
+        return {
+            "shortCode": short_code,
+            "totalClicks": total,
+            "message": "Click recorded successfully"
+        }
+
+    except errors.ForeignKeyViolation:
+        raise HTTPException(
+            status_code=404,
+            detail="Short URL not found"
+        )
+
+    except Error:
+        raise HTTPException(
+            status_code=503,
+            detail="Database unavailable"
+        )
+
+    finally:
+        if conn:
+            conn.close()
 
 
-# Get click statistics
+# Get analytics
 @app.get("/api/analytics/{short_code}")
 def get_analytics(short_code: str):
 
-    total = clicks.get(short_code, 0)
+    conn = None
 
-    return {
-        "shortCode": short_code,
-        "totalClicks": total
-    }
+    try:
+        conn = get_connection()
+        cursor = conn.cursor()
+
+        cursor.execute("""
+            SELECT total_clicks
+            FROM analytics
+            WHERE short_code = %s;
+        """, (short_code,))
+
+        result = cursor.fetchone()
+
+        cursor.close()
+
+        return {
+            "shortCode": short_code,
+            "totalClicks": result[0] if result else 0
+        }
+
+    except Error:
+        raise HTTPException(
+            status_code=503,
+            detail="Database unavailable"
+        )
+
+    finally:
+        if conn:
+            conn.close()
