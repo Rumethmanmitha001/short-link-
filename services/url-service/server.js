@@ -3,9 +3,10 @@ const express = require("express");
 const cors = require("cors");
 const crypto = require("crypto");
 const pool = require("./db");
+const authenticateToken = require("./middleware/auth");
 
 const app = express();
-const PORT = 3000;
+const PORT = Number(process.env.PORT) || 3000;
 
 app.use(cors());
 app.use(express.json());
@@ -16,9 +17,10 @@ app.get("/", (req, res) => {
 });
 
 // Create short URL
-app.post("/api/shorten", async (req, res) => {
+app.post("/api/shorten", authenticateToken, async (req, res) => {
 
     const { longUrl } = req.body;
+    const userId = req.user.userId;
 
     if (!longUrl) {
         return res.status(400).json({
@@ -49,9 +51,10 @@ app.post("/api/shorten", async (req, res) => {
     try {
 
         await pool.query(
-            `INSERT INTO urls (short_code, original_url)
-             VALUES ($1, $2)`,
-            [shortCode, longUrl]
+            `INSERT INTO urls
+            (short_code, original_url, user_id)
+            VALUES ($1, $2, $3)`,
+            [shortCode, longUrl, userId]
         );
 
         res.status(201).json({
@@ -130,7 +133,11 @@ app.get("/health/db", async (req, res) => {
 });
 
 
-// Start server
-app.listen(PORT, () => {
-    console.log(`URL Service running at http://localhost:${PORT}`);
-});
+// Start server when executed directly
+if (require.main === module) {
+    app.listen(PORT, () => {
+        console.log(`URL Service running at http://localhost:${PORT}`);
+    });
+}
+
+module.exports = app;

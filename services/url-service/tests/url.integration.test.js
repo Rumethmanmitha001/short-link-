@@ -1,21 +1,68 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const jwt = require("jsonwebtoken");
 const pool = require("../db");
+const app = require("../server");
 
-const BASE_URL = "http://localhost:3000";
+let server;
+let baseUrl;
+let testUserId;
+let testShortCode;
+
+test.before(async () => {
+    const userResult = await pool.query(
+        `INSERT INTO users (username, email, password_hash)
+         VALUES ($1, $2, $3)
+         ON CONFLICT (email) DO UPDATE SET username = EXCLUDED.username
+         RETURNING id`,
+        ["url-service-test", "url-service-test@example.com", "test-password-hash"]
+    );
+    testUserId = userResult.rows[0].id;
+
+    await new Promise((resolve) => {
+        server = app.listen(0, "127.0.0.1", resolve);
+    });
+    const address = server.address();
+    baseUrl = `http://127.0.0.1:${address.port}`;
+});
+
+test.after(async () => {
+    if (testShortCode) {
+        await pool.query(
+            "DELETE FROM urls WHERE short_code = $1",
+            [testShortCode]
+        );
+    }
+    if (testUserId) {
+        await pool.query(
+            "DELETE FROM users WHERE id = $1",
+            [testUserId]
+        );
+    }
+    await new Promise((resolve, reject) => {
+        server.close((error) => error ? reject(error) : resolve());
+    });
+    await pool.end();
+});
 
 test("Create and retrieve a short URL", async () => {
 
     const longUrl = "https://www.example.com";
+    const token = jwt.sign(
+        { userId: testUserId, email: "url-service-test@example.com" },
+        process.env.JWT_SECRET,
+        { expiresIn: "1h" }
+    );
 
     // Create a short URL
     const createResponse = await fetch(
-        `${BASE_URL}/api/shorten`,
+        `${baseUrl}/api/shorten`,
         {
             method: "POST",
             headers: {
-                "Content-Type": "application/json"
+                "Content-Type": "application/json",
+                "Authorization": `Bearer ${token}`
             },
             body: JSON.stringify({ longUrl })
         }
@@ -26,6 +73,7 @@ test("Create and retrieve a short URL", async () => {
     const created = await createResponse.json();
 
     assert.ok(created.shortCode);
+    testShortCode = created.shortCode;
     assert.equal(created.longUrl, longUrl);
 
     // Verify that PostgreSQL saved the URL
@@ -39,7 +87,7 @@ test("Create and retrieve a short URL", async () => {
 
     // Retrieve the URL through the API
     const lookupResponse = await fetch(
-        `${BASE_URL}/api/urls/${created.shortCode}`
+        `${baseUrl}/api/urls/${created.shortCode}`
     );
 
     assert.equal(lookupResponse.status, 200);
