@@ -58,9 +58,9 @@ app.post("/api/shorten", authenticateToken, async (req, res) => {
         );
 
         res.status(201).json({
-            longUrl: longUrl,
-            shortCode: shortCode,
-            shortUrl: `http://localhost:3001/${shortCode}`
+            longUrl,
+            shortCode,
+            shortUrl: `${process.env.PUBLIC_BASE_URL}/${shortCode}`
         });
 
     } catch (error) {

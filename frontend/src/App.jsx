@@ -2,8 +2,8 @@
 import { useState } from "react";
 import "./App.css";
 
-const USER_API = "http://localhost:3002";
-const URL_API = "http://localhost:3000";
+const USER_API = "";
+const URL_API = "";
 
 function App() {
 
