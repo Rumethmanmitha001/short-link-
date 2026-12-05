@@ -6,10 +6,10 @@ const PORT = Number(process.env.PORT) || 3001;
 
 // URL Service address
 const URL_SERVICE =
-    process.env.URL_SERVICE_URL || "http://localhost:3000";
+    process.env.URL_SERVICE || "http://localhost:3000";
 
 const ANALYTICS_SERVICE =
-    process.env.ANALYTICS_SERVICE_URL || "http://localhost:4000";
+    process.env.ANALYTICS_SERVICE || "http://localhost:4000";
 
 app.get("/", (req, res) => {
     res.json({
