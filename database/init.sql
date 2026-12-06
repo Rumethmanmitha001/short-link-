@@ -1,0 +1,20 @@
+CREATE TABLE IF NOT EXISTS users (
+    id SERIAL PRIMARY KEY,
+    username VARCHAR(100) NOT NULL,
+    email VARCHAR(255) NOT NULL UNIQUE,
+    password_hash TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS urls (
+    short_code VARCHAR(8) PRIMARY KEY,
+    original_url TEXT NOT NULL,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS analytics (
+    short_code VARCHAR(8) PRIMARY KEY REFERENCES urls(short_code) ON DELETE CASCADE,
+    total_clicks BIGINT NOT NULL DEFAULT 0 CHECK (total_clicks >= 0),
+    last_clicked_at TIMESTAMPTZ
+);
