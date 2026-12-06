@@ -1,124 +1,144 @@
+
 services:
-  db:
+
+  postgres:
     image: postgres:16-alpine
+    container_name: postgres-container
+    restart: unless-stopped
+
     environment:
-      POSTGRES_DB: ${DB_NAME:-url_shortener_db}
-      POSTGRES_USER: ${DB_USER:-postgres}
-      POSTGRES_PASSWORD: ${DB_PASSWORD:-shortlink_dev}
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+
+    ports:
+      - "127.0.0.1:5433:5432"
+
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ./database/init.sql:/docker-entrypoint-initdb.d/001-init.sql:ro
+
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
-      timeout: 3s
+      timeout: 5s
       retries: 10
-      start_period: 5s
-    restart: unless-stopped
+
+    networks:
+      - url-network
+
 
   user-service:
     build: ./services/user-service
-    environment:
-      PORT: 3002
-      DB_HOST: db
-      DB_PORT: 5432
-      DB_NAME: ${DB_NAME:-url_shortener_db}
-      DB_USER: ${DB_USER:-postgres}
-      DB_PASSWORD: ${DB_PASSWORD:-shortlink_dev}
-      JWT_SECRET: ${JWT_SECRET:-local-development-secret-change-before-deploying}
-    depends_on:
-      db:
-        condition: service_healthy
-    healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3002/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
-      interval: 10s
-      timeout: 3s
-      retries: 5
-      start_period: 10s
+    container_name: user-service-container
     restart: unless-stopped
+
+    env_file:
+      - ./services/user-service/.env
+
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: ${POSTGRES_DB}
+      DB_USER: ${POSTGRES_USER}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+    networks:
+      - url-network
+
 
   url-service:
     build: ./services/url-service
-    environment:
-      PORT: 3000
-      DB_HOST: db
-      DB_PORT: 5432
-      DB_NAME: ${DB_NAME:-url_shortener_db}
-      DB_USER: ${DB_USER:-postgres}
-      DB_PASSWORD: ${DB_PASSWORD:-shortlink_dev}
-      JWT_SECRET: ${JWT_SECRET:-local-development-secret-change-before-deploying}
-      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:5180/r}
-    depends_on:
-      db:
-        condition: service_healthy
-    healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health/db').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
-      interval: 10s
-      timeout: 3s
-      retries: 5
-      start_period: 10s
+    container_name: url-service-container
     restart: unless-stopped
+
+    env_file:
+      - ./services/url-service/.env
+
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: ${POSTGRES_DB}
+      DB_USER: ${POSTGRES_USER}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      PUBLIC_BASE_URL: http://localhost:8083/r
+
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+    networks:
+      - url-network
+
 
   analytics-service:
     build: ./services/analytics-service
-    environment:
-      DB_HOST: db
-      DB_PORT: 5432
-      DB_NAME: ${DB_NAME:-url_shortener_db}
-      DB_USER: ${DB_USER:-postgres}
-      DB_PASSWORD: ${DB_PASSWORD:-shortlink_dev}
-    depends_on:
-      db:
-        condition: service_healthy
-    healthcheck:
-      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:4000/', timeout=3)"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 10s
+    container_name: analytics-service-container
     restart: unless-stopped
+
+    env_file:
+      - ./services/analytics-service/.env
+
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: ${POSTGRES_DB}
+      DB_USER: ${POSTGRES_USER}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+    networks:
+      - url-network
+
 
   redirect-service:
     build: ./services/redirect-service
-    environment:
-      PORT: 3001
-      URL_SERVICE: http://url-service:3000
-      ANALYTICS_SERVICE: http://analytics-service:4000
-    depends_on:
-      url-service:
-        condition: service_healthy
-      analytics-service:
-        condition: service_healthy
-    healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
-      interval: 10s
-      timeout: 3s
-      retries: 5
-      start_period: 10s
+    container_name: redirect-service-container
     restart: unless-stopped
 
-  gateway:
+    environment:
+      URL_SERVICE: http://url-service:3000
+      ANALYTICS_SERVICE: http://analytics-service:4000
+
+    depends_on:
+      - url-service
+      - analytics-service
+
+    networks:
+      - url-network
+
+
+  nginx:
     build:
       context: .
       dockerfile: nginx/Dockerfile
-    ports:
-      - "${APP_PORT:-5180}:80"
-    depends_on:
-      user-service:
-        condition: service_healthy
-      url-service:
-        condition: service_healthy
-      analytics-service:
-        condition: service_healthy
-      redirect-service:
-        condition: service_healthy
-    healthcheck:
-      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1/health"]
-      interval: 10s
-      timeout: 3s
-      retries: 5
-      start_period: 5s
+
+    container_name: nginx-proxy-container
     restart: unless-stopped
+
+    ports:
+      - "127.0.0.1:8083:80"
+
+    depends_on:
+      - user-service
+      - url-service
+      - redirect-service
+      - analytics-service
+
+    networks:
+      - url-network
+
 
 volumes:
   postgres_data:
+
+
+networks:
+  url-network:
+    driver: bridge

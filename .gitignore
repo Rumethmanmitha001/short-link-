@@ -3,3 +3,10 @@ venv/
 __pycache__/
 node_modules/
 
+backups/
+*.dump
+.env
+.env.*
+!.env.example
+
+users_backup.sql
