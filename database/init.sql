@@ -13,7 +13,7 @@ CREATE TABLE IF NOT EXISTS urls (
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
-CREATE TABLE IF NOT EXISTS analytics (
+CREATE TABLE IF NOT EXISTS url_analytics (
     short_code VARCHAR(8) PRIMARY KEY REFERENCES urls(short_code) ON DELETE CASCADE,
     total_clicks BIGINT NOT NULL DEFAULT 0 CHECK (total_clicks >= 0),
     last_clicked_at TIMESTAMPTZ

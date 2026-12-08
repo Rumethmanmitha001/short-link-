@@ -1,4 +1,7 @@
 
+import threading
+from consumer import start_consumer
+
 from fastapi import FastAPI, HTTPException
 from db import get_connection
 from psycopg2 import Error, errors
@@ -25,14 +28,14 @@ def record_click(short_code: str):
         cursor = conn.cursor()
 
         cursor.execute("""
-            INSERT INTO analytics (
+            INSERT INTO url_analytics (
                 short_code, total_clicks
             )
             VALUES (%s, 1)
 
             ON CONFLICT (short_code)
             DO UPDATE SET
-                total_clicks = analytics.total_clicks + 1,
+                total_clicks = url_analytics.total_clicks + 1,
                 last_clicked_at = CURRENT_TIMESTAMP
 
             RETURNING total_clicks;
@@ -78,7 +81,7 @@ def get_analytics(short_code: str):
 
         cursor.execute("""
             SELECT total_clicks
-            FROM analytics
+            FROM url_analytics
             WHERE short_code = %s;
         """, (short_code,))
 
@@ -100,3 +103,15 @@ def get_analytics(short_code: str):
     finally:
         if conn:
             conn.close()
+
+
+@app.on_event("startup")
+def startup_rabbitmq():
+
+    consumer_thread = threading.Thread(
+        target=start_consumer,
+        args=(record_click,),
+        daemon=True
+    )
+
+    consumer_thread.start()

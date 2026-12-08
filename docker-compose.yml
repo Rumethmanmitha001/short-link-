@@ -74,6 +74,7 @@ services:
       - url-network
 
 
+  
   analytics-service:
     build: ./services/analytics-service
     container_name: analytics-service-container
@@ -89,12 +90,20 @@ services:
       DB_USER: ${POSTGRES_USER}
       DB_PASSWORD: ${POSTGRES_PASSWORD}
 
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_DEFAULT_USER}
+      RABBITMQ_PASSWORD: ${RABBITMQ_DEFAULT_PASS}
+
     depends_on:
       postgres:
         condition: service_healthy
 
+      rabbitmq:
+        condition: service_healthy
+
     networks:
       - url-network
+
 
 
   
