@@ -66,7 +66,7 @@ function App() {
 
             }
 
-        } catch (error) {
+        } catch {
 
             setMessage("Unable to connect to User Service");
 
@@ -110,7 +110,7 @@ function App() {
             setShortUrl(data.shortUrl);
             setMessage("URL shortened successfully!");
 
-        } catch (error) {
+        } catch {
 
             setMessage("Unable to connect to URL Service");
 
@@ -140,117 +140,111 @@ function App() {
     };
 
     return (
-
         <div className="container">
+            <main className="card">
+                <h1>URL Shortener</h1>
 
-            <h1>URL Shortener</h1>
+                {!token ? (
+                    <form className="auth-form" onSubmit={handleAuth}>
+                        <h2>{isRegister ? "Register" : "Login"}</h2>
 
-            {!token ? (
-
-                <form onSubmit={handleAuth}>
-
-                    <h2>
-                        {isRegister ? "Register" : "Login"}
-                    </h2>
-
-                    {isRegister && (
-                        <input
-                            type="text"
-                            placeholder="Username"
-                            value={username}
-                            onChange={(e) =>
-                                setUsername(e.target.value)
-                            }
-                            required
-                        />
-                    )}
-
-                    <input
-                        type="email"
-                        placeholder="Email"
-                        value={email}
-                        onChange={(e) =>
-                            setEmail(e.target.value)
-                        }
-                        required
-                    />
-
-                    <input
-                        type="password"
-                        placeholder="Password"
-                        value={password}
-                        onChange={(e) =>
-                            setPassword(e.target.value)
-                        }
-                        required
-                    />
-
-                    <button type="submit">
-                        {isRegister ? "Register" : "Login"}
-                    </button>
-
-                    <button
-                        type="button"
-                        onClick={() => {
-                            setIsRegister(!isRegister);
-                            setMessage("");
-                        }}
-                    >
-                        {isRegister
-                            ? "Already have an account?"
-                            : "Create an account"}
-                    </button>
-
-                </form>
-
-            ) : (
-
-                <div>
-
-                    <button onClick={handleLogout}>
-                        Logout
-                    </button>
-
-                    <form onSubmit={handleShorten}>
+                        {isRegister && (
+                            <input
+                                type="text"
+                                placeholder="Username"
+                                value={username}
+                                onChange={(e) =>
+                                    setUsername(e.target.value)
+                                }
+                                required
+                            />
+                        )}
 
                         <input
-                            type="url"
-                            placeholder="Enter your long URL"
-                            value={longUrl}
+                            type="email"
+                            placeholder="Email"
+                            value={email}
                             onChange={(e) =>
-                                setLongUrl(e.target.value)
+                                setEmail(e.target.value)
                             }
                             required
                         />
 
-                        <button type="submit">
-                            Shorten URL
-                        </button>
+                        <input
+                            type="password"
+                            placeholder="Password"
+                            value={password}
+                            onChange={(e) =>
+                                setPassword(e.target.value)
+                            }
+                            required
+                        />
 
-                    </form>
+                        <div className="button-row">
+                            <button type="submit">
+                                {isRegister ? "Register" : "Login"}
+                            </button>
 
-                    {shortUrl && (
-                        <div>
-                            <a
-                                href={shortUrl}
-                                target="_blank"
-                                rel="noreferrer"
+                            <button
+                                type="button"
+                                className="secondary-button"
+                                onClick={() => {
+                                    setIsRegister(!isRegister);
+                                    setMessage("");
+                                }}
                             >
-                                {shortUrl}
-                            </a>
-
-                            <button onClick={handleCopy}>
-                                Copy
+                                {isRegister
+                                    ? "Already have an account?"
+                                    : "Create an account"}
                             </button>
                         </div>
-                    )}
+                    </form>
+                ) : (
+                    <div className="shortener">
+                        <button
+                            type="button"
+                            className="logout-button"
+                            onClick={handleLogout}
+                        >
+                            Logout
+                        </button>
 
-                </div>
+                        <form className="shorten-form" onSubmit={handleShorten}>
+                            <input
+                                type="url"
+                                placeholder="Enter your long URL"
+                                value={longUrl}
+                                onChange={(e) =>
+                                    setLongUrl(e.target.value)
+                                }
+                                required
+                            />
 
-            )}
+                            <button type="submit">Shorten URL</button>
+                        </form>
 
-            <p>{message}</p>
+                        {shortUrl && (
+                            <div className="result">
+                                <p>Short URL</p>
+                                <div className="short-link">
+                                    <a
+                                        href={shortUrl}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                    >
+                                        {shortUrl}
+                                    </a>
+                                    <button type="button" onClick={handleCopy}>
+                                        Copy
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                )}
 
+                {message && <p className="message" role="status">{message}</p>}
+            </main>
         </div>
     );
 }

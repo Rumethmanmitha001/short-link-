@@ -64,7 +64,7 @@ services:
       DB_NAME: ${POSTGRES_DB}
       DB_USER: ${POSTGRES_USER}
       DB_PASSWORD: ${POSTGRES_PASSWORD}
-      PUBLIC_BASE_URL: http://localhost:8083/r
+      PUBLIC_BASE_URL: http://localhost:5180/r
 
     depends_on:
       postgres:
@@ -97,6 +97,7 @@ services:
       - url-network
 
 
+  
   redirect-service:
     build: ./services/redirect-service
     container_name: redirect-service-container
@@ -106,12 +107,23 @@ services:
       URL_SERVICE: http://url-service:3000
       ANALYTICS_SERVICE: http://analytics-service:4000
 
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_DEFAULT_USER}
+      RABBITMQ_PASSWORD: ${RABBITMQ_DEFAULT_PASS}
+
     depends_on:
-      - url-service
-      - analytics-service
+      url-service:
+        condition: service_started
+
+      analytics-service:
+        condition: service_started
+
+      rabbitmq:
+        condition: service_healthy
 
     networks:
       - url-network
+
 
 
   nginx:
@@ -123,7 +135,7 @@ services:
     restart: unless-stopped
 
     ports:
-      - "127.0.0.1:8083:80"
+      - "127.0.0.1:5180:80"
 
     depends_on:
       - user-service

@@ -11,6 +11,11 @@ const URL_SERVICE =
 const ANALYTICS_SERVICE =
     process.env.ANALYTICS_SERVICE || "http://localhost:4000";
 
+const {
+    connectRabbitMQ,
+    publishClickEvent
+} = require("./rabbitmq");
+
 app.get("/", (req, res) => {
     res.json({
         status: "ok",
@@ -51,12 +56,11 @@ app.get("/:shortCode", async (req, res) => {
         // Record click in Analytics Service
     try {
 
-        await fetch(
-            `${ANALYTICS_SERVICE}/api/analytics/click/${encodeURIComponent(shortCode)}`,
-            {
-                method: "POST"
-            }
-        );
+        publishClickEvent(shortCode).catch((error) => {
+            console.error("Analytics event failed:", error.message);
+        });
+
+        return res.redirect(302, data.longUrl);
 
     } catch (error) {
 
@@ -81,8 +85,11 @@ app.get("/:shortCode", async (req, res) => {
 });
 
 // Start server
-app.listen(PORT, () => {
+app.listen(PORT, async () => {
+
     console.log(
-        `Redirect Service running at http://localhost:${PORT}`
+        `Redirect Service running on port ${PORT}`
     );
+
+    await connectRabbitMQ();
 });
