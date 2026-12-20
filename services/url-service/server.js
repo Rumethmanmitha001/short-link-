@@ -8,6 +8,11 @@ const authenticateToken = require("./middleware/auth");
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
 
+const {
+    isValidUrl,
+    generateShortCode
+} = require("./urlUtils");
+
 app.use(cors());
 app.use(express.json());
 
@@ -28,25 +33,13 @@ app.post("/api/shorten", authenticateToken, async (req, res) => {
         });
     }
 
-    let parsedUrl;
+    if (!isValidUrl(longUrl)) {
+    return res.status(400).json({
+        error: "Invalid URL"
+    });
+}
 
-    try {
-        parsedUrl = new URL(longUrl);
-    } catch {
-        return res.status(400).json({
-            error: "Invalid URL"
-        });
-    }
-
-    if (!["http:", "https:"].includes(parsedUrl.protocol)) {
-        return res.status(400).json({
-            error: "Only HTTP and HTTPS URLs are allowed"
-        });
-    }
-
-    const shortCode = crypto
-        .randomBytes(4)
-        .toString("hex");
+const shortCode = generateShortCode();
 
     try {
 
