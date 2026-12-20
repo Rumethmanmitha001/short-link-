@@ -1,48 +1,64 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const jwt = require("jsonwebtoken");
+const pool = require("../../db");
+const app = require("../../server");
 
-const BASE_URL =
-    process.env.API_BASE_URL || "http://localhost:8083";
-
+let server;
+let baseUrl;
+let userId;
+let shortCode;
 let authToken;
 
 test.before(async () => {
-    const user = {
-        username: `url-api-test-${Date.now()}`,
-        email: `url-api-test-${Date.now()}@example.com`,
-        password: "integration-test-password"
-    };
+    const schema = fs.readFileSync(
+        path.resolve(__dirname, "../../../../database/init.sql"),
+        "utf8"
+    );
+    await pool.query(schema);
 
-    const registerResponse = await fetch(
-        `${BASE_URL}/api/register`,
-        {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json"
-            },
-            body: JSON.stringify(user)
-        }
+    const userResult = await pool.query(
+        `INSERT INTO users (username, email, password_hash)
+         VALUES ($1, $2, $3)
+         RETURNING id`,
+        [
+            "url-api-test",
+            `url-api-test-${Date.now()}@example.com`,
+            "test-password-hash"
+        ]
+    );
+    userId = userResult.rows[0].id;
+
+    authToken = jwt.sign(
+        { userId },
+        process.env.JWT_SECRET,
+        { expiresIn: "1h" }
     );
 
-    assert.equal(registerResponse.status, 201, "Test user registration should succeed");
+    await new Promise((resolve) => {
+        server = app.listen(0, "127.0.0.1", resolve);
+    });
+    baseUrl = `http://127.0.0.1:${server.address().port}`;
+});
 
-    const loginResponse = await fetch(
-        `${BASE_URL}/api/login`,
-        {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json"
-            },
-            body: JSON.stringify({
-                email: user.email,
-                password: user.password
-            })
-        }
-    );
-
-    assert.equal(loginResponse.status, 200, "Test user login should succeed");
-    authToken = (await loginResponse.json()).token;
-    assert.ok(authToken, "Login should return an authentication token");
+test.after(async () => {
+    if (shortCode) {
+        await pool.query(
+            "DELETE FROM urls WHERE short_code = $1",
+            [shortCode]
+        );
+    }
+    if (userId) {
+        await pool.query("DELETE FROM users WHERE id = $1", [userId]);
+    }
+    if (server) {
+        await new Promise((resolve, reject) => {
+            server.close((error) => error ? reject(error) : resolve());
+        });
+    }
+    await pool.end();
 });
 
 // Test 1: Create and retrieve a shortened URL
@@ -53,7 +69,7 @@ test("should create a short URL and retrieve the original URL", async () => {
 
     // Create a short URL
     const createResponse = await fetch(
-        `${BASE_URL}/api/shorten`,
+        `${baseUrl}/api/shorten`,
         {
             method: "POST",
             headers: {
@@ -74,18 +90,19 @@ test("should create a short URL and retrieve the original URL", async () => {
     const createData = await createResponse.json();
 
     // Extract the short code from the API response
-    let shortCode =
+    let responseShortCode =
         createData.shortCode || createData.short_code;
 
-    if (!shortCode && createData.shortUrl) {
-        shortCode = createData.shortUrl.split("/").pop();
+    if (!responseShortCode && createData.shortUrl) {
+        responseShortCode = createData.shortUrl.split("/").pop();
     }
 
-    assert.ok(shortCode, "API should return a short code");
+    assert.ok(responseShortCode, "API should return a short code");
+    shortCode = responseShortCode;
 
     // Retrieve the original URL
     const retrieveResponse = await fetch(
-        `${BASE_URL}/api/urls/${shortCode}`
+        `${baseUrl}/api/urls/${shortCode}`
     );
 
     assert.equal(retrieveResponse.status, 200);
@@ -103,7 +120,7 @@ test("should create a short URL and retrieve the original URL", async () => {
 test("should reject an invalid URL", async () => {
 
     const response = await fetch(
-        `${BASE_URL}/api/shorten`,
+        `${baseUrl}/api/shorten`,
         {
             method: "POST",
             headers: {
@@ -116,10 +133,7 @@ test("should reject an invalid URL", async () => {
         }
     );
 
-    assert.ok(
-        response.status >= 400 && response.status < 500,
-        "Invalid URL should return a client error"
-    );
+    assert.equal(response.status, 400, "Invalid URL should return 400");
 });
 
 
@@ -127,7 +141,7 @@ test("should reject an invalid URL", async () => {
 test("should reject a request with missing URL", async () => {
 
     const response = await fetch(
-        `${BASE_URL}/api/shorten`,
+        `${baseUrl}/api/shorten`,
         {
             method: "POST",
             headers: {
@@ -138,10 +152,7 @@ test("should reject a request with missing URL", async () => {
         }
     );
 
-    assert.ok(
-        response.status >= 400 && response.status < 500,
-        "Missing URL should return a client error"
-    );
+    assert.equal(response.status, 400, "Missing URL should return 400");
 });
 
 
@@ -149,7 +160,7 @@ test("should reject a request with missing URL", async () => {
 test("should return 404 for an unknown short code", async () => {
 
     const response = await fetch(
-        `${BASE_URL}/api/urls/unknown-test-code-12345`
+        `${baseUrl}/api/urls/unknown-test-code-12345`
     );
 
     assert.equal(response.status, 404);
