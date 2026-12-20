@@ -64,7 +64,7 @@ services:
       DB_NAME: ${POSTGRES_DB}
       DB_USER: ${POSTGRES_USER}
       DB_PASSWORD: ${POSTGRES_PASSWORD}
-      PUBLIC_BASE_URL: http://localhost:5180/r
+      PUBLIC_BASE_URL: http://localhost:8083/r
 
     depends_on:
       postgres:
@@ -144,7 +144,7 @@ services:
     restart: unless-stopped
 
     ports:
-      - "127.0.0.1:5180:80"
+      - "127.0.0.1:8083:80"
 
     depends_on:
       - user-service
